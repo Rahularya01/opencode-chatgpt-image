@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.1.0-beta.3
+
+- Install directly with `opencode plugin add`.
+- Error messages include ChatGPT's error code when it supplies one.
+- Timeouts and unusable images have their own error messages.
+- Added the MIT License, a contributor guide and a troubleshooting table.
+
+Model IDs, variants and settings are unchanged.
+
+## 0.1.0-beta.2
+
+- GPT Image models are listed by name under **ChatGPT**.
+- **Breaking:** the `chatgpt-local` provider ID is gone. Replace saved `chatgpt-local/chatgpt-image#…` references with an ID from the README. For example, `#fast` is now `chatgpt/gpt-image-2.6-flare#fast`.
+
+## 0.1.0-beta.1
+
+- First preview.

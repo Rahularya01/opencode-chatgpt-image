@@ -1,0 +1,30 @@
+{
+  "name": "opencode-chatgpt-image",
+  "version": "0.1.0-beta.3",
+  "description": "Experimental OpenCode V2 plugin for generating and editing images with your active ChatGPT sign-in.",
+  "keywords": ["opencode", "opencode-plugin", "chatgpt", "image-generation"],
+  "license": "MIT",
+  "author": "Rahularya01",
+  "homepage": "https://github.com/Rahularya01/opencode-chatgpt-image#readme",
+  "bugs": "https://github.com/Rahularya01/opencode-chatgpt-image/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rahularya01/opencode-chatgpt-image.git"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "files": ["index.ts", "bridge.mjs", "presets.mjs", "responses.mjs", "CHANGELOG.md"],
+  "scripts": {
+    "test": "node --test --test-timeout=30000",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@opencode/plugin": "^2.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^7.1.2"
+  }
+}
