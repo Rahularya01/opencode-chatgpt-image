@@ -91,3 +91,60 @@ test("each named model and quality variant sends its requested tool settings", a
     await backend(...args,headers["x-local-image-preset"])
   }
 })
+
+const sse = event => new Response(`data: ${JSON.stringify(event)}\n\n`)
+async function message(response) {
+  const {ctx} = fixture()
+  try { await chatGPT(ctx,async () => response)(...args) } catch (error) { return error.message }
+  assert.fail("expected a rejection")
+}
+
+test("failures report the upstream code without its free text",async () => {
+  const secret = "private prompt text"
+  for (const response of [
+    sse({type:"response.failed",response:{error:{code:"content_policy_violation",message:secret}}}),
+    sse({type:"response.incomplete",response:{incomplete_details:{reason:"content_policy_violation"}}}),
+    sse({type:"error",code:"content_policy_violation",message:secret}),
+    sse({type:"error",error:{code:"content_policy_violation",message:secret}}),
+    Response.json({error:{code:"content_policy_violation",message:secret}},{status:400}),
+  ]) {
+    const text = await message(response)
+    assert.match(text,/^ChatGPT .* Reason: content_policy_violation\.$/)
+    assert.doesNotMatch(text,/private/)
+  }
+})
+
+test("unusable upstream codes and bodies fall back to the general message",async () => {
+  for (const response of [
+    sse({type:"error",code:"private prompt text"}),
+    Response.json({error:{code:{nested:true}}},{status:400}),
+    new Response("<html>",{status:502}),
+    new Response("x".repeat(100_000),{status:400}),
+    new Response(null,{status:400}),
+  ]) assert.doesNotMatch(await message(response),/Reason:|private/)
+})
+
+test("usage limits never use wording that OpenCode would retry",async () => {
+  for (const response of [
+    new Response("",{status:429}),
+    sse({type:"response.failed",response:{error:{code:"rate_limit_exceeded"}}}),
+    Response.json({error:{type:"usage_limit_reached"}},{status:403}),
+  ]) assert.equal(await message(response),"ChatGPT usage limit reached. Try again later.")
+})
+
+test("timeouts and unusable images have their own messages",async () => {
+  const {ctx} = fixture()
+  const hang = (_,{signal}) => new Promise((_,reject) => {
+    if (signal.aborted) return reject(signal.reason)
+    const keepAlive = setTimeout(() => {},5000)
+    signal.addEventListener("abort",() => { clearTimeout(keepAlive); reject(signal.reason) })
+  })
+  await assert.rejects(chatGPT(ctx,hang,5)(...args),/^Error: ChatGPT image request timed out/)
+  const cancel = new AbortController()
+  const cancelled = chatGPT(ctx,hang)(args[0],args[1],args[2],cancel.signal)
+  cancel.abort()
+  await assert.rejects(cancelled,{name:"AbortError"})
+  const result = bytes => sse({type:"response.output_item.done",item:{type:"image_generation_call",result:Buffer.alloc(bytes).toString("base64")}})
+  assert.match(await message(result(20)),/^ChatGPT returned an unsupported image format/)
+  assert.match(await message(result(4)),/^ChatGPT returned an empty or oversized image/)
+})

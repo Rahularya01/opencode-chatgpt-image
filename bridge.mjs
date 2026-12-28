@@ -7,6 +7,7 @@ export async function handle(req, res, backend) {
     res.end(JSON.stringify({error:{message}}))
   }
   if (req.method !== "POST" || !/^\/v1\/images\/(generations|edits)$/.test(req.url)) return fail(404,"Unknown image endpoint")
+  // Failures use 400 because OpenCode retries 409, 429 and 5xx responses.
   if (busy) return fail(400, "A ChatGPT image request is already running")
   busy = true
   const abort = new AbortController()
@@ -40,6 +41,8 @@ export async function handle(req, res, backend) {
     res.writeHead(200, {"content-type":"application/json"})
     res.end(JSON.stringify({created:Math.floor(Date.now()/1000), data:[{b64_json:bytes.toString("base64")}]}))
   } catch (error) {
+    // Only messages written by this plugin pass through; anything else could
+    // carry request details, so it is replaced.
     const safe = /^(ChatGPT |OpenCode's |The active OpenAI |OpenAI account |Connect OpenAI )/.test(error.message)
     if (!res.destroyed) fail(400, safe ? error.message : "ChatGPT image request failed. Check the connection and response format.")
   } finally {
