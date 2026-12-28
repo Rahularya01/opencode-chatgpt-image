@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { chatGPT } from "./responses.mjs"
-import { imageTool, variants } from "./presets.mjs"
+import { imageTool, catalog } from "./presets.mjs"
 
 const baseURL = "https://chatgpt.com/backend-api/codex"
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
@@ -63,7 +63,7 @@ test("auto leaves model selection to OpenAI with high quality for generation and
   assert.throws(() => imageTool("unknown"),/unknown/)
 })
 
-test("each native variant sends its requested tool settings", async () => {
+test("each named model and quality variant sends its requested tool settings", async () => {
   const {ctx} = fixture()
   const expected = {
     auto:[undefined,"high"],
@@ -76,6 +76,10 @@ test("each native variant sends its requested tool settings", async () => {
     "gpt-image-2":["gpt-image-2","high"],
     "chatgpt-default":[undefined,undefined],
   }
+  const variants = catalog.flatMap(entry => [
+    {id:entry.id === "gpt-image-auto" ? "auto" : entry.id, headers:entry.headers},
+    ...entry.variants,
+  ])
   assert.deepEqual(variants.map(v => v.id).sort(),Object.keys(expected).sort())
   for (const {id,headers} of variants) {
     const backend = chatGPT(ctx,async (_,opts) => {

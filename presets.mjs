@@ -14,9 +14,22 @@ const presets = new Map([
   ["chatgpt-default", [null, null]],
 ])
 
-export const variants = Array.from(presets.keys(), id => ({
-  id, headers: { "x-local-image-preset": id },
-}))
+function entry(id, name, preset = id, options = []) {
+  const headers = value => ({ "x-local-image-preset": value })
+  return {
+    id, name, headers: headers(preset),
+    variants: options.map(option => ({id:option, headers:headers(option)})),
+  }
+}
+
+export const catalog = [
+  entry("gpt-image-auto", "GPT Image (Auto)", "auto", ["chatgpt-default"]),
+  entry(sunburst, "GPT Image 2.6 Sunburst", sunburst, ["high-quality"]),
+  entry(flare, "GPT Image 2.6 Flare", flare, ["fast"]),
+  entry("gpt-image-2.5-sunburst", "GPT Image 2.5 Sunburst"),
+  entry("gpt-image-2.5-flare", "GPT Image 2.5 Flare"),
+  entry("gpt-image-2", "GPT Image 2"),
+]
 
 export function imageTool(id = "auto") {
   if (!presets.has(id)) throw Error("ChatGPT image preset is unknown.")
