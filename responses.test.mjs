@@ -1,0 +1,89 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { chatGPT } from "./responses.mjs"
+import { imageTool, variants } from "./presets.mjs"
+
+const baseURL = "https://chatgpt.com/backend-api/codex"
+const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+const args = ["sample", "1024x1024", [`data:image/png;base64,${png}`], new AbortController().signal]
+function fixture() {
+  const state = {id:"first",type:"oauth",baseURL}
+  const ctx = {
+    integration:{connection:{
+      active:async () => ({id:state.id}),
+      resolve:async ({id}) => ({type:state.type,access:id,refresh:"unused"}),
+    }},
+    provider:{get:async () => ({data:{settings:{baseURL:state.baseURL},headers:{"chatgpt-account-id":state.id}}})},
+  }
+  return {state,ctx}
+}
+
+test("active account is resolved per request and reference images reach Responses",async () => {
+  const {state,ctx} = fixture()
+  const backend = chatGPT(ctx,async (url,opts) => {
+    assert.equal(url,`${baseURL}/responses`)
+    assert.equal(opts.redirect,"error")
+    assert.equal(opts.headers.get("authorization"),`Bearer ${state.id}`)
+    assert.equal(opts.headers.get("chatgpt-account-id"),state.id)
+    assert.equal(JSON.parse(opts.body).input[0].content[1].image_url,args[2][0])
+    const event = {type:"response.output_item.done",item:{type:"image_generation_call",result:png}}
+    return new Response(`data: ${JSON.stringify(event)}\r\n\r\n`)
+  })
+  for (state.id of ["first","second"]) assert.equal((await backend(...args)).toString("base64"),png)
+})
+
+test("rejects API keys, redirected providers and account races before sending",async () => {
+  const {state,ctx} = fixture()
+  const backend = chatGPT(ctx,async () => assert.fail("unexpected request"))
+  state.type = "key"
+  await assert.rejects(backend(...args),/Sign in/)
+  state.type = "oauth"
+  state.baseURL += ".invalid"
+  await assert.rejects(backend(...args),/provider/)
+  state.baseURL = baseURL
+  ctx.integration.connection.active = async () => ({id:state.id += "x"})
+  await assert.rejects(backend(...args),/account changed/)
+})
+
+test("reports expired credentials and missing image results",async () => {
+  const {ctx} = fixture()
+  await assert.rejects(chatGPT(ctx,async () => new Response("",{status:401}))(...args),/expired/)
+  await assert.rejects(chatGPT(ctx,async () => new Response("data: [DONE]\n"))(...args),/no image/)
+})
+
+test("auto leaves model selection to OpenAI with high quality for generation and edits", async () => {
+  const {ctx} = fixture()
+  const backend = chatGPT(ctx,async (_,opts) => {
+    assert.deepEqual(JSON.parse(opts.body).tools,[{type:"image_generation",quality:"high"}])
+    return Response.json({object:"response",output:[{type:"image_generation_call",result:png}]})
+  })
+  await backend("sample",undefined,[],args[3])
+  await backend(...args,"auto")
+  assert.deepEqual(imageTool("chatgpt-default"),{type:"image_generation"})
+  assert.throws(() => imageTool("unknown"),/unknown/)
+})
+
+test("each native variant sends its requested tool settings", async () => {
+  const {ctx} = fixture()
+  const expected = {
+    auto:[undefined,"high"],
+    fast:["gpt-image-2.6-flare","medium"],
+    "high-quality":["gpt-image-2.6-sunburst","max"],
+    "gpt-image-2.6-sunburst":["gpt-image-2.6-sunburst","high"],
+    "gpt-image-2.6-flare":["gpt-image-2.6-flare","high"],
+    "gpt-image-2.5-sunburst":["gpt-image-2.5-sunburst","high"],
+    "gpt-image-2.5-flare":["gpt-image-2.5-flare","high"],
+    "gpt-image-2":["gpt-image-2","high"],
+    "chatgpt-default":[undefined,undefined],
+  }
+  assert.deepEqual(variants.map(v => v.id).sort(),Object.keys(expected).sort())
+  for (const {id,headers} of variants) {
+    const backend = chatGPT(ctx,async (_,opts) => {
+      const [tool] = JSON.parse(opts.body).tools
+      assert.deepEqual([tool.model,tool.quality],expected[id])
+      assert.equal(opts.headers.has("x-local-image-preset"),false)
+      return Response.json({object:"response",output:[{type:"image_generation_call",result:png}]})
+    })
+    await backend(...args,headers["x-local-image-preset"])
+  }
+})
