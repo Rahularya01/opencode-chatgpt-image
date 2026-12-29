@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-beta.4
+
+- Publish from GitHub Actions using npm trusted publishing and provenance.
+- No runtime changes from beta.3.
+
 ## 0.1.0-beta.3
 
 - Install from npm with `opencode plugin add opencode-chatgpt-image@0.1.0-beta.3`.
