@@ -124,6 +124,18 @@ test("unusable upstream codes and bodies fall back to the general message",async
   ]) assert.doesNotMatch(await message(response),/Reason:|private/)
 })
 
+test("oversized JSON is rejected during streaming and the reader is cancelled",async () => {
+  const chunk = new Uint8Array(1024 * 1024)
+  let cancelled = false
+  const body = new ReadableStream({
+    pull(controller) { controller.enqueue(chunk) },
+    cancel() { cancelled = true },
+  })
+  const response = new Response(body,{headers:{"content-type":"application/json"}})
+  assert.equal(await message(response),"ChatGPT response too large.")
+  assert.equal(cancelled,true)
+})
+
 test("usage limits never use wording that OpenCode would retry",async () => {
   for (const response of [
     new Response("",{status:429}),

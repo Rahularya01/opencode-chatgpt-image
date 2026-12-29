@@ -1,4 +1,6 @@
 import { imageTool } from "./presets.mjs"
+import { ImageRequestError } from "./errors.mjs"
+const maxResponseBytes = 80 * 1024 * 1024
 const base = "https://chatgpt.com/backend-api/codex"
 const limitReached = "ChatGPT usage limit reached. Try again later."
 
@@ -6,21 +8,25 @@ const limitReached = "ChatGPT usage limit reached. Try again later."
 // OpenCode retries errors whose text mentions a rate limit, so limit codes use
 // fixed wording instead of being quoted.
 function failure(message, code) {
-  if (typeof code !== "string" || !/^[a-z][a-z0-9_.-]{0,63}$/i.test(code)) return Error(message)
-  if (/rate.?limit|usage.?limit|quota|too.?many.?requests/i.test(code)) return Error(limitReached)
-  return Error(`${message} Reason: ${code}.`)
+  if (typeof code !== "string" || !/^[a-z][a-z0-9_.-]{0,63}$/i.test(code)) return new ImageRequestError(message)
+  if (/rate.?limit|usage.?limit|quota|too.?many.?requests/i.test(code)) return new ImageRequestError(limitReached)
+  return new ImageRequestError(`${message} Reason: ${code}.`)
 }
 
-// Reads the code from an error response without buffering an unbounded body.
+async function readJSON(response, limit) {
+  const chunks = []
+  let total = 0
+  for await (const chunk of response.body) {
+    total += chunk.byteLength
+    if (total > limit) throw new ImageRequestError("ChatGPT response too large.")
+    chunks.push(chunk)
+  }
+  return JSON.parse(Buffer.concat(chunks, total).toString())
+}
+
 async function errorCode(response) {
   try {
-    let text = ""
-    const decoder = new TextDecoder()
-    for await (const chunk of response.body) {
-      text += decoder.decode(chunk, {stream:true})
-      if (text.length > 64 * 1024) return
-    }
-    const {error, detail} = JSON.parse(text)
+    const {error, detail} = await readJSON(response, 64 * 1024)
     return error?.code ?? error?.type ?? detail?.code
   } catch { /* The status alone still explains the failure. */ }
 }
@@ -30,12 +36,12 @@ async function auth(ctx) {
   const active = await connections.active("openai")
   const credential = active && await connections.resolve(active)
   if (credential?.type !== "oauth" || !credential.access)
-    throw Error("Connect OpenAI using Sign in with ChatGPT in OpenCode.")
+    throw new ImageRequestError("Connect OpenAI using Sign in with ChatGPT in OpenCode.")
   const {data:provider} = await ctx.provider.get({providerID:"openai"})
   if (provider?.settings?.baseURL?.replace(/\/$/, "") !== base)
-    throw Error("The active OpenAI provider is not configured for ChatGPT.")
+    throw new ImageRequestError("The active OpenAI provider is not configured for ChatGPT.")
   if ((await connections.active("openai"))?.id !== active.id)
-    throw Error("OpenAI account changed. Retry the image request.")
+    throw new ImageRequestError("OpenAI account changed. Retry the image request.")
   const headers = new Headers({
     Authorization: `Bearer ${credential.access}`,
     "Content-Type":"application/json", Accept:"text/event-stream",
@@ -51,10 +57,10 @@ function image(item) {
   if (item?.type !== "image_generation_call" || !item.result) return
   const bytes = Buffer.from(item.result, "base64")
   if (bytes.length < 12 || bytes.length > 48 * 1024 * 1024)
-    throw Error("ChatGPT returned an empty or oversized image.")
+    throw new ImageRequestError("ChatGPT returned an empty or oversized image.")
   if (bytes.readUInt32BE(0) === 0x89504e47 || bytes.readUInt16BE(0) === 0xffd8 ||
       bytes.toString("ascii",8,12) === "WEBP") return bytes
-  throw Error("ChatGPT returned an unsupported image format.")
+  throw new ImageRequestError("ChatGPT returned an unsupported image format.")
 }
 
 function parse(event) {
@@ -69,18 +75,20 @@ function parse(event) {
 }
 
 async function receive(response) {
-  if (response.status === 401) throw Error("OpenCode's ChatGPT sign-in expired. Reconnect OpenAI.")
-  if (response.status === 429) throw Error(limitReached)
+  if (response.status === 401 || response.status === 429) {
+    await response.body?.cancel().catch(() => {})
+    throw new ImageRequestError(response.status === 401 ? "OpenCode's ChatGPT sign-in expired. Reconnect OpenAI." : limitReached)
+  }
   if (!response.ok)
     throw failure(`ChatGPT rejected the image request (HTTP ${response.status}). The active account or model may not support image generation.`,
       await errorCode(response))
   if (response.headers.get("content-type")?.includes("application/json"))
-    return parse(await response.json())
+    return parse(await readJSON(response, maxResponseBytes))
   let pending = ""
   const decoder = new TextDecoder()
   for await (const chunk of response.body) {
     pending += decoder.decode(chunk,{stream:true})
-    if (pending.length > 80 * 1024 * 1024) throw Error("ChatGPT event too large.")
+    if (pending.length > maxResponseBytes) throw new ImageRequestError("ChatGPT event too large.")
     const lines = pending.split("\n")
     pending = lines.pop()
     for (const line of lines) {
@@ -112,10 +120,10 @@ export function chatGPT(ctx, request = fetch, timeout = 8 * 60 * 1000) {
         }),
       }))
     } catch (error) {
-      if (deadline.aborted && !signal.aborted) throw Error("ChatGPT image request timed out. Try again or choose a faster model.")
+      if (deadline.aborted && !signal.aborted) throw new ImageRequestError("ChatGPT image request timed out. Try again or choose a faster model.")
       throw error
     }
-    if (!bytes) throw Error("ChatGPT returned no image. Check image generation access on the active OpenAI account.")
+    if (!bytes) throw new ImageRequestError("ChatGPT returned no image. Check image generation access on the active OpenAI account.")
     return bytes
   }
 }

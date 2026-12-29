@@ -2,7 +2,8 @@
 
 ## 0.1.0-beta.3
 
-- Install directly with `opencode plugin add`.
+- Install from npm with `opencode plugin add opencode-chatgpt-image@0.1.0-beta.3`.
+- Limit JSON response size and hide unexpected errors that could contain private information.
 - Error messages include ChatGPT's error code when it supplies one.
 - Timeouts and unusable images have their own error messages.
 - Added the MIT License, a contributor guide and a troubleshooting table.

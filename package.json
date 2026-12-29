@@ -15,10 +15,11 @@
   "exports": {
     ".": "./index.ts"
   },
-  "files": ["index.ts", "bridge.mjs", "presets.mjs", "responses.mjs", "CHANGELOG.md"],
+  "files": ["index.ts", "bridge.mjs", "errors.mjs", "presets.mjs", "responses.mjs", "CHANGELOG.md"],
   "scripts": {
     "test": "node --test --test-timeout=30000",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "prepublishOnly": "npm run typecheck && npm test"
   },
   "dependencies": {
     "@opencode/plugin": "^2.6.7"

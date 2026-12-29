@@ -9,12 +9,12 @@ Create and edit images in OpenCode with your ChatGPT sign-in. The plugin adds GP
 
 ## Install
 
-You need OpenCode V2, Git and a ChatGPT account. Server plugins can access your credentials, so review the source before you install.
+You need OpenCode V2 and a ChatGPT account. Server plugins can access your credentials, so review the source before you install.
 
-1. Install a tagged release for all your projects:
+1. Install the npm package for all your projects:
 
    ```sh
-   opencode plugin add 'github:Rahularya01/opencode-chatgpt-image#v0.1.0-beta.3'
+   opencode plugin add opencode-chatgpt-image@0.1.0-beta.3
    ```
 
 2. In OpenCode, run `/connect`, select **OpenAI**, then **Sign in with ChatGPT**. Skip this if you're already signed in that way.
@@ -35,7 +35,7 @@ Instead of step 1, add the plugin to `.opencode/opencode.jsonc`. Anyone who open
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["github:Rahularya01/opencode-chatgpt-image#v0.1.0-beta.3"]
+  "plugins": ["opencode-chatgpt-image@0.1.0-beta.3"]
 }
 ```
 
@@ -103,10 +103,10 @@ If you [open an issue](https://github.com/Rahularya01/opencode-chatgpt-image/iss
 
 ## Update or remove
 
-A tagged install stays on that version. To update, remove the old version, then add the new tag from the [releases page](https://github.com/Rahularya01/opencode-chatgpt-image/releases):
+The install command pins a version. To update, remove the installed version, then repeat the install command with the new version from [npm](https://www.npmjs.com/package/opencode-chatgpt-image):
 
 ```sh
-opencode plugin remove 'github:Rahularya01/opencode-chatgpt-image#v0.1.0-beta.3'
+opencode plugin remove opencode-chatgpt-image@0.1.0-beta.3
 ```
 
 To uninstall, run the same command and delete the `image_generate` default if you set one. For a project install, edit the `plugins` entry instead.

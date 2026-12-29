@@ -1,3 +1,5 @@
+import { ImageRequestError } from "./errors.mjs"
+
 const limit = 48 * 1024 * 1024
 let busy = false
 
@@ -43,7 +45,7 @@ export async function handle(req, res, backend) {
   } catch (error) {
     // Only messages written by this plugin pass through; anything else could
     // carry request details, so it is replaced.
-    const safe = /^(ChatGPT |OpenCode's |The active OpenAI |OpenAI account |Connect OpenAI )/.test(error.message)
+    const safe = error instanceof ImageRequestError
     if (!res.destroyed) fail(400, safe ? error.message : "ChatGPT image request failed. Check the connection and response format.")
   } finally {
     busy = false
