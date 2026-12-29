@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0
+
+- First non-beta release. Generate and edit images in OpenCode V2 using your ChatGPT sign-in.
+- Existing beta.4 model IDs, variants and settings work unchanged.
+
 ## 0.1.0-beta.4
 
 - Publish from GitHub Actions using npm trusted publishing and provenance.

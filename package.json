@@ -1,7 +1,7 @@
 {
   "name": "opencode-chatgpt-image",
-  "version": "0.1.0-beta.4",
-  "description": "Experimental OpenCode V2 plugin for generating and editing images with your active ChatGPT sign-in.",
+  "version": "0.1.0",
+  "description": "OpenCode V2 plugin for generating and editing images with your active ChatGPT sign-in.",
   "keywords": [
     "opencode",
     "opencode-plugin",
